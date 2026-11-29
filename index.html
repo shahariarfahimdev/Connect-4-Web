@@ -1,0 +1,837 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Connect 4 — Tactical Disc Drop</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;900&display=swap" rel="stylesheet" />
+  <style>
+    * {
+      box-sizing: border-box;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+    body {
+      font-family: 'Inter', sans-serif;
+      /* Realistic warm dark walnut tabletop environment */
+      background-color: #171310;
+      background-image:
+        radial-gradient(ellipse at 50% 15%, rgba(255, 237, 213, 0.08) 0%, transparent 65%),
+        repeating-linear-gradient(
+          90deg,
+          rgba(255, 255, 255, 0.012) 0px,
+          rgba(255, 255, 255, 0.012) 2px,
+          rgba(0, 0, 0, 0.14) 2px,
+          rgba(0, 0, 0, 0.14) 7px
+        ),
+        linear-gradient(180deg, #211a15 0%, #120e0b 100%);
+      color: #f5f5f4;
+      margin: 0;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      overflow-x: hidden;
+    }
+
+    /* Board & Disc Drop Animations */
+    @keyframes dropBounce {
+      0% {
+        transform: translateY(var(--drop-start, -380px));
+      }
+      70% {
+        transform: translateY(0px);
+      }
+      84% {
+        transform: translateY(-16px);
+      }
+      94% {
+        transform: translateY(0px);
+      }
+      98% {
+        transform: translateY(-4px);
+      }
+      100% {
+        transform: translateY(0px);
+      }
+    }
+
+    .disc-drop {
+      animation: dropBounce 0.44s cubic-bezier(0.25, 0.85, 0.35, 1) forwards;
+    }
+
+    @keyframes pulseWin {
+      0%, 100% {
+        transform: scale(1);
+        filter: brightness(1.05);
+      }
+      50% {
+        transform: scale(1.06);
+        filter: brightness(1.25);
+      }
+    }
+
+    .winning-disc {
+      animation: pulseWin 1.05s infinite ease-in-out;
+      outline: 3px solid #fef9c3;
+      outline-offset: -3px;
+      z-index: 10;
+    }
+
+    /* Physical Grooved Plastic Disc Styling (Color-customizable via CSS variables) */
+    .disc-piece {
+      background:
+        radial-gradient(circle at 34% 28%, rgba(255, 255, 255, 0.36) 0%, rgba(255, 255, 255, 0.06) 28%, transparent 55%),
+        radial-gradient(circle at 50% 50%, var(--disc-light) 0%, var(--disc-mid) 58%, var(--disc-dark) 100%);
+      box-shadow:
+        inset 0 2px 3px rgba(255, 255, 255, 0.35),
+        inset 0 -3px 6px rgba(0, 0, 0, 0.55),
+        0 3px 6px rgba(0, 0, 0, 0.55);
+      position: relative;
+    }
+
+    /* Molded concentric ridge inside physical Connect 4 checkers */
+    .disc-piece::after {
+      content: '';
+      position: absolute;
+      inset: 17%;
+      border-radius: 9999px;
+      border: 1.5px solid rgba(255, 255, 255, 0.22);
+      box-shadow: inset 0 1.5px 3px rgba(0, 0, 0, 0.45);
+      pointer-events: none;
+    }
+
+    /* Physical Injection-Molded Board Housing */
+    .board-frame {
+      background:
+        linear-gradient(165deg, #27539e 0%, #1d3f7a 52%, #152e5c 100%);
+      box-shadow:
+        0 28px 55px rgba(0, 0, 0, 0.85),
+        0 6px 0 #102347,
+        0 10px 0 #0a162e,
+        inset 0 2px 2px rgba(191, 219, 254, 0.35),
+        inset 0 -4px 8px rgba(8, 17, 36, 0.85);
+      border: 2px solid #3567bd;
+    }
+
+    /* Recessed Circular Cutouts with Beveled Inner Lip */
+    .cell-slot {
+      background: radial-gradient(circle at 50% 58%, #120e0b 64%, #1f1914 100%);
+      box-shadow:
+        inset 0 6px 11px rgba(0, 0, 0, 0.92),
+        inset 0 -1px 2px rgba(255, 255, 255, 0.14),
+        0 1.5px 1px rgba(147, 197, 253, 0.32);
+    }
+
+    .panel-wood {
+      background: linear-gradient(180deg, rgba(36, 29, 24, 0.92) 0%, rgba(24, 19, 16, 0.96) 100%);
+      border: 1px solid rgba(214, 198, 180, 0.14);
+      box-shadow: 0 12px 30px rgba(0, 0, 0, 0.55);
+    }
+
+    .btn-game {
+      background: linear-gradient(180deg, #332a24 0%, #231c18 100%);
+      border: 1px solid rgba(214, 198, 180, 0.2);
+      box-shadow: 0 3px 8px rgba(0, 0, 0, 0.45);
+      transition: all 0.15s ease;
+    }
+    .btn-game:hover:not(:disabled) {
+      border-color: rgba(251, 191, 36, 0.55);
+      background: linear-gradient(180deg, #3f342d 0%, #2b231e 100%);
+      transform: translateY(-1px);
+    }
+    .btn-game:active:not(:disabled) {
+      transform: translateY(1px);
+    }
+  </style>
+</head>
+<body class="p-3 sm:p-6">
+
+  <!-- Main Container -->
+  <div class="w-full max-w-2xl flex flex-col items-center gap-3.5">
+
+    <!-- Header & Scoreboard -->
+    <header class="w-full flex flex-wrap items-center justify-between gap-3 panel-wood rounded-2xl px-4 py-3">
+      <div class="flex items-center gap-2.5">
+        <div class="flex -space-x-1.5">
+          <span id="header-swatch-p1" class="w-5 h-5 rounded-full disc-piece inline-block"></span>
+          <span id="header-swatch-p2" class="w-5 h-5 rounded-full disc-piece inline-block"></span>
+        </div>
+        <h1 class="text-lg sm:text-xl font-black tracking-tight text-stone-100">
+          CONNECT 4
+        </h1>
+      </div>
+
+      <!-- Score Pills -->
+      <div class="flex items-center gap-2 sm:gap-2.5 text-xs sm:text-sm font-bold">
+        <div id="card-p1" class="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-stone-900/90 border-2 transition-all">
+          <span id="score-swatch-p1" class="w-3.5 h-3.5 rounded-full disc-piece"></span>
+          <span id="label-p1" class="text-stone-200">You</span>
+          <span id="score-p1" class="text-amber-300 font-black ml-0.5">0</span>
+        </div>
+
+        <div class="px-2.5 py-1.5 rounded-xl bg-stone-900/60 text-stone-400">
+          Draws: <span id="score-draw" class="text-stone-200">0</span>
+        </div>
+
+        <div id="card-p2" class="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-stone-900/90 border-2 border-transparent transition-all">
+          <span id="score-swatch-p2" class="w-3.5 h-3.5 rounded-full disc-piece"></span>
+          <span id="label-p2" class="text-stone-200">AI Bot</span>
+          <span id="score-p2" class="text-amber-300 font-black ml-0.5">0</span>
+        </div>
+
+        <button id="btn-sound" class="btn-game w-8 h-8 rounded-lg text-sm flex items-center justify-center text-stone-200" title="Toggle Sound" aria-label="Toggle Sound">
+          🔊
+        </button>
+      </div>
+    </header>
+
+    <!-- Disc Color Picker Strip -->
+    <div class="w-full panel-wood rounded-xl px-3.5 py-2 flex flex-wrap items-center justify-between gap-2 text-xs">
+      <div class="flex items-center gap-2">
+        <span id="picker-label-p1" class="text-stone-400 font-semibold">Your Disc:</span>
+        <div id="palette-p1" class="flex items-center gap-1.5"></div>
+      </div>
+      <div class="flex items-center gap-2">
+        <span id="picker-label-p2" class="text-stone-400 font-semibold">Opponent Disc:</span>
+        <div id="palette-p2" class="flex items-center gap-1.5"></div>
+      </div>
+    </div>
+
+    <!-- Interactive Board Wrapper -->
+    <div class="w-full flex flex-col items-center">
+      <!-- Hover Preview Row -->
+      <div id="hover-row" class="grid grid-cols-7 gap-2 sm:gap-3 w-full max-w-[530px] px-3 sm:px-4 mb-1 h-9 sm:h-11">
+        <!-- Populated by JS -->
+      </div>
+
+      <!-- Connect 4 Board Grid (7 Columns x 6 Rows) -->
+      <div id="board" class="board-frame grid grid-cols-7 gap-2 sm:gap-3 w-full max-w-[530px] p-3 sm:p-4 rounded-2xl relative">
+        <!-- Populated by JS -->
+      </div>
+    </div>
+
+    <!-- Bottom Controls Bar -->
+    <div class="w-full flex flex-wrap items-center justify-center gap-2 sm:gap-2.5 mt-1">
+      <button id="btn-new-game" class="btn-game px-4 py-2 rounded-xl text-xs sm:text-sm font-bold text-stone-100 flex items-center gap-1.5">
+        <span>↻</span> New Round
+      </button>
+
+      <button id="btn-undo" class="btn-game px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold text-stone-200 disabled:opacity-40" disabled>
+        ↶ Undo
+      </button>
+
+      <select id="select-mode" aria-label="Game Mode" class="btn-game px-3 py-2 rounded-xl text-xs sm:text-sm font-semibold text-amber-200 bg-stone-900 outline-none cursor-pointer">
+        <option value="ai-hard">Vs AI (Hard)</option>
+        <option value="ai-medium" selected>Vs AI (Medium)</option>
+        <option value="ai-easy">Vs AI (Easy)</option>
+        <option value="pvp">2 Players (Local)</option>
+      </select>
+
+      <select id="select-first-turn" aria-label="Who Goes First" class="btn-game px-3 py-2 rounded-xl text-xs sm:text-sm font-semibold text-stone-100 bg-stone-900 outline-none cursor-pointer">
+        <option value="p1" selected>You Go First</option>
+        <option value="p2">AI Goes First</option>
+      </select>
+
+      <button id="btn-reset-scores" class="btn-game px-3 py-2 rounded-xl text-xs sm:text-sm font-semibold text-rose-300">
+        Reset Scores
+      </button>
+    </div>
+  </div>
+
+  <script>
+    /**
+     * Connect 4 — Complete Game Logic, Color Customization, Minimax AI & Web Audio Engine
+     */
+    const ROWS = 6;
+    const COLS = 7;
+    const EMPTY = 0;
+    const PLAYER1 = 1;
+    const PLAYER2 = 2;
+
+    const DISC_COLORS = [
+      { id: 'red', name: 'Crimson Red', light: '#f87171', mid: '#dc2626', dark: '#7f1d1d', border: '#ef4444' },
+      { id: 'yellow', name: 'Amber Gold', light: '#fde047', mid: '#eab308', dark: '#854d0e', border: '#facc15' },
+      { id: 'emerald', name: 'Emerald Green', light: '#6ee7b7', mid: '#10b981', dark: '#065f46', border: '#34d399' },
+      { id: 'cyan', name: 'Turquoise', light: '#67e8f9', mid: '#06b6d4', dark: '#155e75', border: '#22d3ee' },
+      { id: 'purple', name: 'Royal Violet', light: '#d8b4fe', mid: '#9333ea', dark: '#4c1d95', border: '#c084fc' },
+      { id: 'ivory', name: 'Ivory White', light: '#ffffff', mid: '#e7e5e4', dark: '#78716c', border: '#f5f5f4' },
+      { id: 'obsidian', name: 'Obsidian Black', light: '#71717a', mid: '#27272a', dark: '#09090b', border: '#a1a1aa' }
+    ];
+
+    // Sound Synthesizer using Web Audio API (zero external audio dependencies)
+    class SoundFX {
+      constructor() {
+        this.ctx = null;
+        this.muted = false;
+      }
+
+      init() {
+        if (!this.ctx) {
+          const AudioCtx = window.AudioContext || window.webkitAudioContext;
+          this.ctx = new AudioCtx();
+        }
+        if (this.ctx.state === 'suspended') {
+          this.ctx.resume();
+        }
+      }
+
+      playDrop(row) {
+        if (this.muted) return;
+        try {
+          this.init();
+          const now = this.ctx.currentTime;
+          // Crisp plastic-on-plastic clack sound
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+          const baseFreq = 240 + (ROWS - row) * 32;
+          osc.type = 'triangle';
+          osc.frequency.setValueAtTime(baseFreq * 1.6, now);
+          osc.frequency.exponentialRampToValueAtTime(baseFreq * 0.85, now + 0.09);
+
+          gain.gain.setValueAtTime(0.32, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.12);
+
+          osc.connect(gain);
+          gain.connect(this.ctx.destination);
+          osc.start(now);
+          osc.stop(now + 0.12);
+        } catch (e) {}
+      }
+
+      playWin() {
+        if (this.muted) return;
+        try {
+          this.init();
+          const notes = [523.25, 659.25, 783.99, 1046.5];
+          notes.forEach((freq, idx) => {
+            const now = this.ctx.currentTime + idx * 0.1;
+            const osc = this.ctx.createOscillator();
+            const gain = this.ctx.createGain();
+            osc.type = 'sine';
+            osc.frequency.setValueAtTime(freq, now);
+            gain.gain.setValueAtTime(0.22, now);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + 0.35);
+            osc.connect(gain);
+            gain.connect(this.ctx.destination);
+            osc.start(now);
+            osc.stop(now + 0.35);
+          });
+        } catch (e) {}
+      }
+    }
+
+    class Connect4Game {
+      constructor() {
+        this.board = [];
+        this.currentPlayer = PLAYER1;
+        this.startingPlayer = PLAYER1;
+        this.gameOver = false;
+        this.aiThinking = false;
+        this.mode = 'ai-medium';
+        this.history = [];
+        this.hoverCol = 3;
+        this.winningCells = [];
+        this.scores = { p1: 0, p2: 0, draw: 0 };
+        this.p1Color = DISC_COLORS[0]; // Crimson Red default
+        this.p2Color = DISC_COLORS[1]; // Amber Gold default
+        this.sfx = new SoundFX();
+
+        this.boardEl = document.getElementById('board');
+        this.hoverRowEl = document.getElementById('hover-row');
+        this.undoBtn = document.getElementById('btn-undo');
+
+        this.renderColorPalettes();
+        this.applyColorStyles();
+        this.bindControls();
+        this.initBoardUI();
+        this.resetRound();
+      }
+
+      applyColorVars(el, colorObj) {
+        el.style.setProperty('--disc-light', colorObj.light);
+        el.style.setProperty('--disc-mid', colorObj.mid);
+        el.style.setProperty('--disc-dark', colorObj.dark);
+      }
+
+      applyColorStyles() {
+        this.applyColorVars(document.getElementById('header-swatch-p1'), this.p1Color);
+        this.applyColorVars(document.getElementById('header-swatch-p2'), this.p2Color);
+        this.applyColorVars(document.getElementById('score-swatch-p1'), this.p1Color);
+        this.applyColorVars(document.getElementById('score-swatch-p2'), this.p2Color);
+        this.updateTurnHighlight();
+        this.renderHoverPreview();
+        this.renderBoard();
+        if (this.winningCells.length) this.highlightWinningCells();
+      }
+
+      renderColorPalettes() {
+        const p1Container = document.getElementById('palette-p1');
+        const p2Container = document.getElementById('palette-p2');
+        p1Container.innerHTML = '';
+        p2Container.innerHTML = '';
+
+        DISC_COLORS.forEach((col) => {
+          // Player 1 Swatch
+          const btn1 = document.createElement('button');
+          btn1.type = 'button';
+          btn1.title = col.name;
+          btn1.disabled = col.id === this.p2Color.id;
+          btn1.className = `w-5 h-5 sm:w-6 sm:h-6 rounded-full disc-piece transition-transform ${
+            this.p1Color.id === col.id ? 'ring-2 ring-white scale-110' : 'opacity-80 hover:opacity-100'
+          } ${btn1.disabled ? 'opacity-25 cursor-not-allowed' : 'cursor-pointer'}`;
+          this.applyColorVars(btn1, col);
+          btn1.addEventListener('click', () => {
+            if (col.id === this.p2Color.id) return;
+            this.p1Color = col;
+            this.renderColorPalettes();
+            this.applyColorStyles();
+          });
+          p1Container.appendChild(btn1);
+
+          // Player 2 Swatch
+          const btn2 = document.createElement('button');
+          btn2.type = 'button';
+          btn2.title = col.name;
+          btn2.disabled = col.id === this.p1Color.id;
+          btn2.className = `w-5 h-5 sm:w-6 sm:h-6 rounded-full disc-piece transition-transform ${
+            this.p2Color.id === col.id ? 'ring-2 ring-white scale-110' : 'opacity-80 hover:opacity-100'
+          } ${btn2.disabled ? 'opacity-25 cursor-not-allowed' : 'cursor-pointer'}`;
+          this.applyColorVars(btn2, col);
+          btn2.addEventListener('click', () => {
+            if (col.id === this.p1Color.id) return;
+            this.p2Color = col;
+            this.renderColorPalettes();
+            this.applyColorStyles();
+          });
+          p2Container.appendChild(btn2);
+        });
+      }
+
+      bindControls() {
+        document.getElementById('btn-new-game').addEventListener('click', () => this.resetRound());
+        document.getElementById('btn-undo').addEventListener('click', () => this.undoMove());
+        document.getElementById('select-mode').addEventListener('change', (e) => {
+          this.mode = e.target.value;
+          const isPvp = this.mode === 'pvp';
+          document.getElementById('label-p1').textContent = isPvp ? 'Player 1' : 'You';
+          document.getElementById('label-p2').textContent = isPvp ? 'Player 2' : 'AI Bot';
+          document.getElementById('picker-label-p1').textContent = isPvp ? 'P1 Disc:' : 'Your Disc:';
+          document.getElementById('picker-label-p2').textContent = isPvp ? 'P2 Disc:' : 'AI Disc:';
+          const firstSelect = document.getElementById('select-first-turn');
+          firstSelect.options[0].text = isPvp ? 'Player 1 First' : 'You Go First';
+          firstSelect.options[1].text = isPvp ? 'Player 2 First' : 'AI Goes First';
+          this.resetRound();
+        });
+        document.getElementById('select-first-turn').addEventListener('change', (e) => {
+          this.startingPlayer = e.target.value === 'p2' ? PLAYER2 : PLAYER1;
+          this.resetRound();
+        });
+        document.getElementById('btn-sound').addEventListener('click', (e) => {
+          this.sfx.muted = !this.sfx.muted;
+          e.currentTarget.textContent = this.sfx.muted ? '🔇' : '🔊';
+        });
+        document.getElementById('btn-reset-scores').addEventListener('click', () => {
+          this.scores = { p1: 0, p2: 0, draw: 0 };
+          this.updateScoreUI();
+          this.resetRound();
+        });
+
+        // Keyboard column shortcuts (1-7 & Left/Right/Enter)
+        window.addEventListener('keydown', (e) => {
+          if (e.key >= '1' && e.key <= '7') {
+            this.handleColumnClick(Number(e.key) - 1);
+          } else if (e.key === 'ArrowLeft') {
+            this.hoverCol = (this.hoverCol + COLS - 1) % COLS;
+            this.renderHoverPreview();
+          } else if (e.key === 'ArrowRight') {
+            this.hoverCol = (this.hoverCol + 1) % COLS;
+            this.renderHoverPreview();
+          } else if (e.key === 'Enter' || e.key === ' ') {
+            if (!this.gameOver) {
+              e.preventDefault();
+              this.handleColumnClick(this.hoverCol);
+            }
+          }
+        });
+      }
+
+      initBoardUI() {
+        this.hoverRowEl.innerHTML = '';
+        for (let c = 0; c < COLS; c++) {
+          const slot = document.createElement('div');
+          slot.className = 'flex items-center justify-center cursor-pointer';
+          slot.dataset.col = c;
+          slot.addEventListener('mouseenter', () => {
+            this.hoverCol = c;
+            this.renderHoverPreview();
+          });
+          slot.addEventListener('click', () => this.handleColumnClick(c));
+          this.hoverRowEl.appendChild(slot);
+        }
+
+        this.boardEl.innerHTML = '';
+        for (let r = 0; r < ROWS; r++) {
+          for (let c = 0; c < COLS; c++) {
+            const cell = document.createElement('div');
+            cell.className = 'cell-slot aspect-square rounded-full flex items-center justify-center cursor-pointer relative overflow-visible';
+            cell.dataset.row = r;
+            cell.dataset.col = c;
+            cell.addEventListener('mouseenter', () => {
+              this.hoverCol = c;
+              this.renderHoverPreview();
+            });
+            cell.addEventListener('click', () => this.handleColumnClick(c));
+            this.boardEl.appendChild(cell);
+          }
+        }
+      }
+
+      resetRound() {
+        this.board = Array.from({ length: ROWS }, () => Array(COLS).fill(EMPTY));
+        this.currentPlayer = this.startingPlayer;
+        this.gameOver = false;
+        this.aiThinking = false;
+        this.history = [];
+        this.winningCells = [];
+        this.undoBtn.disabled = true;
+
+        this.renderBoard();
+        this.renderHoverPreview();
+        this.updateTurnHighlight();
+
+        if (this.mode !== 'pvp' && this.currentPlayer === PLAYER2) {
+          this.triggerAIMove();
+        }
+      }
+
+      getAvailableRow(board, col) {
+        for (let r = ROWS - 1; r >= 0; r--) {
+          if (board[r][col] === EMPTY) return r;
+        }
+        return -1;
+      }
+
+      triggerAIMove() {
+        this.aiThinking = true;
+        this.updateTurnHighlight();
+        this.renderHoverPreview();
+        setTimeout(() => {
+          if (this.gameOver || this.currentPlayer !== PLAYER2) {
+            this.aiThinking = false;
+            return;
+          }
+          const aiCol = this.chooseAIMove();
+          const aiRow = this.getAvailableRow(this.board, aiCol);
+          this.aiThinking = false;
+          if (aiRow !== -1) {
+            this.executeMove(aiRow, aiCol, PLAYER2);
+          }
+        }, 340);
+      }
+
+      handleColumnClick(col) {
+        if (this.gameOver || this.aiThinking) return;
+        if (this.mode !== 'pvp' && this.currentPlayer === PLAYER2) return;
+
+        const row = this.getAvailableRow(this.board, col);
+        if (row === -1) return;
+
+        this.executeMove(row, col, this.currentPlayer);
+
+        if (!this.gameOver && this.mode !== 'pvp' && this.currentPlayer === PLAYER2) {
+          this.triggerAIMove();
+        }
+      }
+
+      executeMove(row, col, player) {
+        this.board[row][col] = player;
+        this.history.push({ row, col, player });
+        this.undoBtn.disabled = false;
+        this.sfx.playDrop(row);
+
+        this.renderBoard({ row, col });
+
+        const winLine = this.checkWin(this.board, player);
+        if (winLine) {
+          this.gameOver = true;
+          this.winningCells = winLine;
+          this.highlightWinningCells();
+          this.sfx.playWin();
+          if (player === PLAYER1) {
+            this.scores.p1++;
+          } else {
+            this.scores.p2++;
+          }
+          this.updateScoreUI();
+          this.renderHoverPreview();
+          return;
+        }
+
+        if (this.isBoardFull(this.board)) {
+          this.gameOver = true;
+          this.scores.draw++;
+          this.updateScoreUI();
+          this.renderHoverPreview();
+          return;
+        }
+
+        this.currentPlayer = player === PLAYER1 ? PLAYER2 : PLAYER1;
+        this.updateTurnHighlight();
+        this.renderHoverPreview();
+      }
+
+      undoMove() {
+        if (this.aiThinking || this.history.length === 0) return;
+
+        const stepsToUndo = (this.mode !== 'pvp' && this.history.length >= 2 && this.currentPlayer === PLAYER1) ? 2 : 1;
+        for (let i = 0; i < stepsToUndo; i++) {
+          const last = this.history.pop();
+          if (last) {
+            this.board[last.row][last.col] = EMPTY;
+            this.currentPlayer = last.player;
+          }
+        }
+
+        this.gameOver = false;
+        this.winningCells = [];
+        this.undoBtn.disabled = this.history.length === 0;
+        this.renderBoard();
+        this.updateTurnHighlight();
+        this.renderHoverPreview();
+
+        if (this.mode !== 'pvp' && this.currentPlayer === PLAYER2 && this.history.length === 0) {
+          this.triggerAIMove();
+        }
+      }
+
+      updateTurnHighlight() {
+        const p1Card = document.getElementById('card-p1');
+        const p2Card = document.getElementById('card-p2');
+        if (!p1Card || !p2Card) return;
+
+        if (this.currentPlayer === PLAYER1) {
+          p1Card.style.borderColor = this.p1Color.border;
+          p2Card.style.borderColor = 'transparent';
+        } else {
+          p1Card.style.borderColor = 'transparent';
+          p2Card.style.borderColor = this.p2Color.border;
+        }
+      }
+
+      updateScoreUI() {
+        document.getElementById('score-p1').textContent = this.scores.p1;
+        document.getElementById('score-p2').textContent = this.scores.p2;
+        document.getElementById('score-draw').textContent = this.scores.draw;
+      }
+
+      renderHoverPreview() {
+        if (!this.hoverRowEl) return;
+        const slots = this.hoverRowEl.children;
+        for (let c = 0; c < COLS; c++) {
+          if (!slots[c]) continue;
+          slots[c].innerHTML = '';
+          if (!this.gameOver && !this.aiThinking && c === this.hoverCol) {
+            const disc = document.createElement('div');
+            const colorObj = this.currentPlayer === PLAYER1 ? this.p1Color : this.p2Color;
+            disc.className = 'w-7 h-7 sm:w-9 sm:h-9 rounded-full disc-piece opacity-95 transition-transform duration-150 scale-105';
+            this.applyColorVars(disc, colorObj);
+            slots[c].appendChild(disc);
+          }
+        }
+      }
+
+      renderBoard(animatedCell = null) {
+        if (!this.boardEl || !this.board.length) return;
+        const cells = this.boardEl.children;
+        for (let r = 0; r < ROWS; r++) {
+          for (let c = 0; c < COLS; c++) {
+            const idx = r * COLS + c;
+            const cellEl = cells[idx];
+            if (!cellEl) continue;
+            cellEl.innerHTML = '';
+
+            const val = this.board[r][c];
+            if (val !== EMPTY) {
+              const disc = document.createElement('div');
+              const colorObj = val === PLAYER1 ? this.p1Color : this.p2Color;
+              disc.className = 'w-[86%] h-[86%] rounded-full disc-piece';
+              this.applyColorVars(disc, colorObj);
+
+              if (animatedCell && animatedCell.row === r && animatedCell.col === c) {
+                disc.style.setProperty('--drop-start', `${-(r + 1) * 64}px`);
+                disc.classList.add('disc-drop');
+              }
+              cellEl.appendChild(disc);
+            }
+          }
+        }
+      }
+
+      highlightWinningCells() {
+        const cells = this.boardEl.children;
+        for (const [r, c] of this.winningCells) {
+          const disc = cells[r * COLS + c]?.firstElementChild;
+          if (disc) disc.classList.add('winning-disc');
+        }
+      }
+
+      isBoardFull(board) {
+        return board[0].every((cell) => cell !== EMPTY);
+      }
+
+      checkWin(board, player) {
+        const directions = [
+          [0, 1],
+          [1, 0],
+          [1, 1],
+          [1, -1]
+        ];
+
+        for (let r = 0; r < ROWS; r++) {
+          for (let c = 0; c < COLS; c++) {
+            if (board[r][c] !== player) continue;
+            for (const [dr, dc] of directions) {
+              const line = [[r, c]];
+              for (let step = 1; step < 4; step++) {
+                const nr = r + dr * step;
+                const nc = c + dc * step;
+                if (nr >= 0 && nr < ROWS && nc >= 0 && nc < COLS && board[nr][nc] === player) {
+                  line.push([nr, nc]);
+                } else {
+                  break;
+                }
+              }
+              if (line.length === 4) return line;
+            }
+          }
+        }
+        return null;
+      }
+
+      /* ==================== MINIMAX AI WITH ALPHA-BETA PRUNING ==================== */
+      chooseAIMove() {
+        const validCols = [];
+        for (let c = 0; c < COLS; c++) {
+          if (this.getAvailableRow(this.board, c) !== -1) validCols.push(c);
+        }
+
+        // Easy mode: mostly random with immediate win/block checks
+        if (this.mode === 'ai-easy' && Math.random() < 0.65) {
+          return validCols[Math.floor(Math.random() * validCols.length)];
+        }
+
+        const depth = this.mode === 'ai-hard' ? 5 : (this.mode === 'ai-medium' ? 3 : 1);
+        const clone = this.board.map((row) => [...row]);
+        const { col } = this.minimax(clone, depth, -Infinity, Infinity, true);
+        return col !== null ? col : validCols[0];
+      }
+
+      minimax(board, depth, alpha, beta, maximizingPlayer) {
+        const validCols = [3, 2, 4, 1, 5, 0, 6].filter((c) => this.getAvailableRow(board, c) !== -1);
+
+        if (this.checkWin(board, PLAYER2)) return { col: null, score: 100000 + depth * 100 };
+        if (this.checkWin(board, PLAYER1)) return { col: null, score: -100000 - depth * 100 };
+        if (validCols.length === 0) return { col: null, score: 0 };
+        if (depth === 0) return { col: null, score: this.evaluateBoard(board) };
+
+        let bestCol = validCols[0];
+
+        if (maximizingPlayer) {
+          let maxEval = -Infinity;
+          for (const col of validCols) {
+            const row = this.getAvailableRow(board, col);
+            board[row][col] = PLAYER2;
+            const evalScore = this.minimax(board, depth - 1, alpha, beta, false).score;
+            board[row][col] = EMPTY;
+
+            if (evalScore > maxEval) {
+              maxEval = evalScore;
+              bestCol = col;
+            }
+            alpha = Math.max(alpha, evalScore);
+            if (beta <= alpha) break;
+          }
+          return { col: bestCol, score: maxEval };
+        } else {
+          let minEval = Infinity;
+          for (const col of validCols) {
+            const row = this.getAvailableRow(board, col);
+            board[row][col] = PLAYER1;
+            const evalScore = this.minimax(board, depth - 1, alpha, beta, true).score;
+            board[row][col] = EMPTY;
+
+            if (evalScore < minEval) {
+              minEval = evalScore;
+              bestCol = col;
+            }
+            beta = Math.min(beta, evalScore);
+            if (beta <= alpha) break;
+          }
+          return { col: bestCol, score: minEval };
+        }
+      }
+
+      evaluateBoard(board) {
+        let score = 0;
+
+        // Favor center column control
+        for (let r = 0; r < ROWS; r++) {
+          if (board[r][3] === PLAYER2) score += 6;
+          else if (board[r][3] === PLAYER1) score -= 6;
+        }
+
+        // Score all 4-cell windows
+        const scoreWindow = (win) => {
+          let aiCount = 0;
+          let humanCount = 0;
+          let emptyCount = 0;
+          for (const cell of win) {
+            if (cell === PLAYER2) aiCount++;
+            else if (cell === PLAYER1) humanCount++;
+            else emptyCount++;
+          }
+          if (aiCount === 4) return 1000;
+          if (aiCount === 3 && emptyCount === 1) return 12;
+          if (aiCount === 2 && emptyCount === 2) return 3;
+          if (humanCount === 3 && emptyCount === 1) return -16;
+          return 0;
+        };
+
+        // Horizontal
+        for (let r = 0; r < ROWS; r++) {
+          for (let c = 0; c <= COLS - 4; c++) {
+            score += scoreWindow([board[r][c], board[r][c + 1], board[r][c + 2], board[r][c + 3]]);
+          }
+        }
+        // Vertical
+        for (let c = 0; c < COLS; c++) {
+          for (let r = 0; r <= ROWS - 4; r++) {
+            score += scoreWindow([board[r][c], board[r + 1][c], board[r + 2][c], board[r + 3][c]]);
+          }
+        }
+        // Positive Diagonal
+        for (let r = 0; r <= ROWS - 4; r++) {
+          for (let c = 0; c <= COLS - 4; c++) {
+            score += scoreWindow([board[r][c], board[r + 1][c + 1], board[r + 2][c + 2], board[r + 3][c + 3]]);
+          }
+        }
+        // Negative Diagonal
+        for (let r = 3; r < ROWS; r++) {
+          for (let c = 0; c <= COLS - 4; c++) {
+            score += scoreWindow([board[r][c], board[r - 1][c + 1], board[r - 2][c + 2], board[r - 3][c + 3]]);
+          }
+        }
+
+        return score;
+      }
+    }
+
+    window.onload = () => {
+      new Connect4Game();
+    };
+  </script>
+</body>
+</html>
