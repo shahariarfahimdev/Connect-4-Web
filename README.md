@@ -4,6 +4,10 @@ A browser-based Connect 4 game by Shahariar Fahim. Play against the computer or 
 
 [Play Connect 4 on GitHub Pages](https://shahariarfahimdev.github.io/Connect-4-Web/index.html)
 
+## Project files
+
+[`index.html`](index.html) contains the board, game rules, and computer opponent.
+
 ## How to play
 
 Choose a game mode and select a column to drop a disc. The first player to connect four discs horizontally, vertically, or diagonally wins. A full board with no winner is a draw.
